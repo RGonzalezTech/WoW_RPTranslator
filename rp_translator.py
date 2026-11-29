@@ -1309,6 +1309,10 @@ class MainWindow(tk.Tk):
                 try:
                     import pyperclip
                     pyperclip.copy(translated)
+                    self.hotkey_status.config(text="Copied!", foreground=PALETTE["accent"])
+                    self.after(1500, lambda: self.hotkey_status.config(
+                        text=f"Hotkey: {self.settings.get('hotkey', '')}",
+                        foreground=PALETTE["dim"]))
                 except Exception:
                     pass
 
