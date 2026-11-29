@@ -1,14 +1,125 @@
 """RP Translator — rewrite messages in your WoW character's voice."""
 
+import importlib.util
 import json
 import os
 import sqlite3
 import sys
+from datetime import datetime
 
 # ── Database ──────────────────────────────────────────────────────────────────
 
+def _seed_schema_versions(conn):
+    """Ensure _schema_versions table exists and backfill migration 1 for existing DBs."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS _schema_versions (filename TEXT PRIMARY KEY)"
+    )
+    already = conn.execute(
+        "SELECT COUNT(*) FROM _schema_versions"
+    ).fetchone()[0]
+    if already > 0:
+        return
+    # Check if voice_examples table already exists (state C: already migrated by old code)
+    tbl = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='voice_examples'"
+    ).fetchone()
+    if tbl is not None:
+        conn.execute(
+            "INSERT INTO _schema_versions (filename) VALUES (?)",
+            ("20251125214500-extract-voice-examples.py",),
+        )
+        conn.commit()
+
+
+def _discover_migrations():
+    """Return sorted list of (filename, fullpath) for .py migration files.
+
+    Handles frozen (sys._MEIPASS) vs source (_app_dir()/migrations/).
+    Returns empty list if the directory is missing.
+    """
+    if getattr(sys, "frozen", False):
+        mig_dir = os.path.join(sys._MEIPASS, "migrations")
+    else:
+        mig_dir = os.path.join(_app_dir(), "migrations")
+
+    if not os.path.isdir(mig_dir):
+        return []
+
+    files = []
+    for fname in os.listdir(mig_dir):
+        if fname.endswith(".py") and fname != "__init__.py":
+            files.append((fname, os.path.join(mig_dir, fname)))
+    files.sort(key=lambda x: x[0])
+    return files
+
+
+def _run_pending_migrations(conn):
+    """Seed schema versions, then run any unapplied .py migration files.
+
+    Each migration file must define an `up(conn)` function.
+    Filenames are recorded in _schema_versions after successful execution.
+    """
+    _seed_schema_versions(conn)
+
+    applied = set(
+        r[0] for r in conn.execute("SELECT filename FROM _schema_versions").fetchall()
+    )
+
+    for filename, fullpath in _discover_migrations():
+        if filename in applied:
+            continue
+        spec = importlib.util.spec_from_file_location(
+            filename.rstrip(".py"), fullpath
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.up(conn)
+        conn.execute(
+            "INSERT INTO _schema_versions (filename) VALUES (?)", (filename,)
+        )
+        conn.commit()
+
+
+MIGRATION_TEMPLATE = '''"""\
+{description}\
+"""
+
+
+def up(conn):
+    conn.executescript("""
+        -- SQL here
+    """)
+'''
+
+
+def _create_migration_template(description):
+    """Create a timestamped migration file and return its path.
+
+    Creates migrations/ directory under _app_dir() if it doesn't exist.
+    The filename is YYYYMMDDHHMMSS-{description}.py.
+    """
+    mig_dir = os.path.join(_app_dir(), "migrations")
+    os.makedirs(mig_dir, exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+    # Sanitize description for filename: lowercase, replace spaces/specials with hyphens
+    safe = "".join(c if c.isalnum() or c == "-" else "-" for c in description.lower())
+    safe = safe.strip("-")
+    if not safe:
+        safe = "migration"
+
+    filename = f"{timestamp}-{safe}.py"
+    filepath = os.path.join(mig_dir, filename)
+
+    content = MIGRATION_TEMPLATE.format(description=description)
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(content)
+
+    return filepath
+
+
 def init_db(conn=None):
-    """Create tables if they don't exist. Migrates old voice_examples column. Returns the connection."""
+    """Create tables if they don't exist. Runs pending migrations. Returns the connection."""
     if conn is None:
         conn = sqlite3.connect(_db_path())
     conn.execute("PRAGMA foreign_keys = ON")
@@ -32,8 +143,11 @@ def init_db(conn=None):
             FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
         )
     """)
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS _schema_versions (filename TEXT PRIMARY KEY)"
+    )
     conn.commit()
-    _migrate_voice_examples(conn)
+    _run_pending_migrations(conn)
     return conn
 
 
@@ -1190,4 +1304,23 @@ def main():
 
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="RP Translator — rewrite messages in your WoW character's voice"
+    )
+    parser.add_argument(
+        "--create-migration",
+        type=str,
+        dest="create_migration",
+        metavar="DESCRIPTION",
+        help="Create a timestamped migration file template and exit",
+    )
+    args = parser.parse_args()
+
+    if args.create_migration:
+        path = _create_migration_template(args.create_migration)
+        print(f"Created migration: {path}")
+        sys.exit(0)
+
     main()
