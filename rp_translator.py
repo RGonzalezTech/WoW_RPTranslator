@@ -123,6 +123,10 @@ def init_db(conn=None):
     if conn is None:
         conn = sqlite3.connect(_db_path())
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS _schema_versions (filename TEXT PRIMARY KEY)"
+    )
+    _run_pending_migrations(conn)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS characters (
             id INTEGER PRIMARY KEY,
@@ -143,11 +147,7 @@ def init_db(conn=None):
             FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
         )
     """)
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS _schema_versions (filename TEXT PRIMARY KEY)"
-    )
     conn.commit()
-    _run_pending_migrations(conn)
     return conn
 
 
