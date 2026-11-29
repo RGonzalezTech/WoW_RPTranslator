@@ -407,11 +407,11 @@ EMOTE_MODE_INSTRUCTION = (
     "Game codes (%t, %f, %n) pass through unchanged.\n"
     "\n"
     "Examples of how to rewrite actions:\n"
-    '"flips out" -> "/em whirls around, eyes blazing with fury."\n'
-    '"insults %t" -> "/em fixes %t with a withering stare."\n'
+    '"flips out" -> "whirls around, eyes blazing with fury."\n'
+    '"insults %t" -> "fixes %t with a withering stare."\n'
     '"combs fingers through %t\'s hair" -> '
-    '"/em gently runs their fingers through %t\'s hair."\n'
-    '"sits down" -> "/em settles into a seat with a quiet sigh."'
+    '"gently runs their fingers through %t\'s hair."\n'
+    '"sits down" -> "settles into a seat with a quiet sigh."'
 )
 
 import re
