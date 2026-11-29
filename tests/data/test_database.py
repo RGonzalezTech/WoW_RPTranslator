@@ -1,7 +1,7 @@
 import os
 from unittest.mock import patch
 from rp_translator import (
-    init_db, add_character, get_character, list_characters, update_character,
+    add_character, get_character, list_characters, update_character,
     delete_character, get_voice_examples, add_voice_example,
     _seed_schema_versions, _discover_migrations, _run_pending_migrations,
     _create_migration_template,
@@ -32,7 +32,6 @@ def test_list_characters(conn):
 
 def test_update_character(conn):
     cid = add_character(conn, "Old", "Orc", "Rogue", "", "")
-    from rp_translator import update_character
     update_character(conn, cid, name="New")
     assert get_character(conn, cid)["name"] == "New"
 
@@ -195,7 +194,6 @@ def test_seed_schema_versions_state_c_already_migrated(bare_conn):
     conn.execute("CREATE TABLE characters (id INTEGER PRIMARY KEY, name TEXT, voice_examples TEXT DEFAULT '')")
     conn.execute("CREATE TABLE voice_examples (id INTEGER PRIMARY KEY, character_id INTEGER)")
     # No _schema_versions table yet — _seed_schema_versions must create it
-    from rp_translator import _seed_schema_versions
     _seed_schema_versions(conn)
     rows = conn.execute("SELECT filename FROM _schema_versions").fetchall()
     assert len(rows) == 1
@@ -207,7 +205,6 @@ def test_seed_schema_versions_state_a_fresh_install(bare_conn):
     conn = bare_conn
     # Only create _schema_versions table (as init_db would)
     conn.execute("CREATE TABLE IF NOT EXISTS _schema_versions (filename TEXT PRIMARY KEY)")
-    from rp_translator import _seed_schema_versions
     _seed_schema_versions(conn)
     rows = conn.execute("SELECT filename FROM _schema_versions").fetchall()
     assert rows == []  # nothing backfilled, migrations will handle it
@@ -218,7 +215,6 @@ def test_seed_schema_versions_state_b_old_column(bare_conn):
     conn = bare_conn
     conn.execute("CREATE TABLE characters (id INTEGER PRIMARY KEY, name TEXT, voice_examples TEXT DEFAULT '')")
     # voice_examples table does NOT exist
-    from rp_translator import _seed_schema_versions
     _seed_schema_versions(conn)
     rows = conn.execute("SELECT filename FROM _schema_versions").fetchall()
     assert rows == []  # not backfilled — migration 1 will run and handle it
@@ -226,8 +222,6 @@ def test_seed_schema_versions_state_b_old_column(bare_conn):
 
 def test_discover_migrations_empty_dir(tmp_path):
     """Returns empty list when migrations dir has no .py files."""
-    from unittest.mock import patch
-    from rp_translator import _discover_migrations
     empty_dir = tmp_path / "migrations"
     empty_dir.mkdir()
     with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
@@ -237,8 +231,6 @@ def test_discover_migrations_empty_dir(tmp_path):
 
 def test_discover_migrations_sorts_by_filename(tmp_path):
     """Filenames are sorted (timestamp order)."""
-    from unittest.mock import patch
-    from rp_translator import _discover_migrations
     mig_dir = tmp_path / "migrations"
     mig_dir.mkdir()
     (mig_dir / "20251202000000-beta.py").write_text("")
@@ -254,8 +246,6 @@ def test_discover_migrations_sorts_by_filename(tmp_path):
 
 def test_discover_migrations_missing_dir(tmp_path):
     """Returns empty list when directory doesn't exist."""
-    from unittest.mock import patch
-    from rp_translator import _discover_migrations
     with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
         result = _discover_migrations()
     assert result == []
@@ -263,8 +253,6 @@ def test_discover_migrations_missing_dir(tmp_path):
 
 def test_run_pending_migrations_runs_unapplied(bare_conn, tmp_path):
     """Unapplied migration file gets imported and executed."""
-    from unittest.mock import patch
-    from rp_translator import _run_pending_migrations
 
     mig_dir = tmp_path / "migrations"
     mig_dir.mkdir()
@@ -291,8 +279,6 @@ def up(conn):
 
 def test_run_pending_migrations_skips_applied(bare_conn, tmp_path):
     """Already-applied migrations are not re-executed."""
-    from unittest.mock import patch
-    from rp_translator import _run_pending_migrations
 
     # Pre-create _schema_versions table and insert a row for the migration
     bare_conn.execute(
@@ -320,8 +306,6 @@ def test_run_pending_migrations_skips_applied(bare_conn, tmp_path):
 
 def test_create_migration_creates_file(tmp_path):
     """Running --create-migration generates a timestamped template file."""
-    from unittest.mock import patch
-    from rp_translator import _create_migration_template
 
     with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
         path = _create_migration_template("add-character-notes")
@@ -337,8 +321,6 @@ def test_create_migration_creates_file(tmp_path):
 
 def test_create_migration_template_contents(tmp_path):
     """Template includes docstring based on description."""
-    from unittest.mock import patch
-    from rp_translator import _create_migration_template
 
     desc = "my test migration"
     with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
@@ -352,8 +334,6 @@ def test_create_migration_template_contents(tmp_path):
 
 def test_create_migration_creates_dir_if_missing(tmp_path):
     """_create_migration_template creates the migrations/ directory if needed."""
-    from unittest.mock import patch
-    from rp_translator import _create_migration_template
 
     with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
         path = _create_migration_template("test")
