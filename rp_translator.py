@@ -399,9 +399,15 @@ same. Keep it short, like real WoW chat. Game codes
 (%t, %f, %n) pass through unchanged."""
 
 EMOTE_MODE_INSTRUCTION = (
-    "EMOTE MODE: The message describes an action, not speech. "
-    "Rewrite it as a short third-person narrative emote -- "
-    "no quotes, no dialogue tags. "
+    "EMOTE MODE: The user's message describes an ACTION, not speech. "
+    "Your job is to rewrite it as a third-person /em narrative -- "
+    "one line of physical description. "
+    "The message's subject is the character named in the system prompt above. "
+    "That character IS the one performing the action. "
+    "Never make the emote about %t -- %t is the target, not the actor. "
+    "Write in the character's voice and tone (as shown in the examples above), "
+    "but as action narration, not dialogue. "
+    "No quotes, no 'says,' no '(He does X)' parentheticals. "
     "Game codes (%t, %f, %n) pass through unchanged."
 )
 
