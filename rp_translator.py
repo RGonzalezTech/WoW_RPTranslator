@@ -151,41 +151,6 @@ def init_db(conn=None):
     return conn
 
 
-def _migrate_voice_examples(conn):
-    """Migrate old voice_examples TEXT column to the new voice_examples table."""
-    # Check if migration already ran (any rows in voice_examples table)
-    already = conn.execute(
-        "SELECT COUNT(*) FROM voice_examples"
-    ).fetchone()[0]
-    if already > 0:
-        return
-
-    # Also skip if old column doesn't exist
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(characters)").fetchall()]
-    if "voice_examples" not in cols:
-        return
-
-    rows = conn.execute(
-        "SELECT id, voice_examples FROM characters WHERE voice_examples != ''"
-    ).fetchall()
-    if not rows:
-        return
-
-    for char_id, text in rows:
-        for line in text.strip().split("\n"):
-            line = line.strip()
-            if not line:
-                continue
-            # Split on first " -> "
-            if " -> " in line:
-                before, after = line.split(" -> ", 1)
-                conn.execute(
-                    "INSERT INTO voice_examples (character_id, before_text, after_text) VALUES (?, ?, ?)",
-                    (char_id, before.strip(), after.strip()),
-                )
-    conn.commit()
-
-
 def _app_dir():
     """Writable directory for data files. Exe dir when frozen, script dir otherwise."""
     if getattr(sys, "frozen", False):

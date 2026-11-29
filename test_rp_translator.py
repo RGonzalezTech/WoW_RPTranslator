@@ -118,17 +118,39 @@ def test_voice_examples_isolated_per_character(conn):
 
 # ── Migration ─────────────────────────────────────────────────────────────────
 
-def test_migration_parses_old_format(conn):
+def _load_migration_up():
+    """Load migration 1's up() function via importlib."""
+    import importlib.util
+    mig_dir = os.path.join(os.path.dirname(__file__), "migrations")
+    mig_path = os.path.join(mig_dir, "20251125214500-extract-voice-examples.py")
+    spec = importlib.util.spec_from_file_location("mig_extract_voice", mig_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.up
+
+
+def test_migration_parses_old_format(bare_conn):
     """Migration should parse old 'before -> after' lines into the new table."""
-    # Manually insert a character with old-format voice_examples
+    conn = bare_conn
+    # Simulate old-state: characters table WITH voice_examples column
+    conn.execute("""
+        CREATE TABLE characters (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            race TEXT NOT NULL,
+            class TEXT NOT NULL,
+            voice_examples TEXT DEFAULT ''
+        )
+    """)
     conn.execute(
         "INSERT INTO characters (name, race, class, voice_examples) "
         "VALUES ('OldChar', 'Troll', 'Shaman', 'gj -> Lok''tar!\nhey -> Greetings')"
     )
     conn.commit()
-    # Call _migrate_voice_examples directly (no longer called by init_db; migration 1 handles it)
-    from rp_translator import _migrate_voice_examples
-    _migrate_voice_examples(conn)
+
+    up = _load_migration_up()
+    up(conn)
+
     char_id = conn.execute("SELECT id FROM characters WHERE name='OldChar'").fetchone()[0]
     examples = get_voice_examples(conn, char_id)
     assert len(examples) == 2
@@ -136,6 +158,95 @@ def test_migration_parses_old_format(conn):
     assert examples[0]["after"] == "Lok'tar!"
     assert examples[1]["before"] == "hey"
     assert examples[1]["after"] == "Greetings"
+
+
+def test_migration_1_idempotent_on_clean_db(bare_conn):
+    """Running migration 1 on a fresh :memory: db twice — no errors."""
+    conn = bare_conn
+    up = _load_migration_up()
+
+    # First run creates tables
+    up(conn)
+    tables = [r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'"
+    ).fetchall()]
+    assert "characters" in tables
+    assert "voice_examples" in tables
+
+    # Second run should be idempotent — no errors
+    up(conn)
+    # Tables still exist
+    tables2 = [r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'"
+    ).fetchall()]
+    assert "characters" in tables2
+    assert "voice_examples" in tables2
+
+
+def test_migration_1_migrates_old_format(bare_conn):
+    """Old TEXT column data moves to voice_examples table."""
+    conn = bare_conn
+    # Simulate old-state schema
+    conn.execute("""
+        CREATE TABLE characters (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            race TEXT NOT NULL,
+            class TEXT NOT NULL,
+            voice_examples TEXT DEFAULT ''
+        )
+    """)
+    conn.execute(
+        "INSERT INTO characters (name, race, class, voice_examples) "
+        "VALUES ('Thrall', 'Orc', 'Shaman', 'gj -> Lok''tar!\nincoming -> They approach!')"
+    )
+    conn.commit()
+
+    up = _load_migration_up()
+    up(conn)
+
+    char_id = conn.execute("SELECT id FROM characters WHERE name='Thrall'").fetchone()[0]
+    examples = get_voice_examples(conn, char_id)
+    assert len(examples) == 2
+    assert examples[0]["before"] == "gj"
+    assert examples[0]["after"] == "Lok'tar!"
+    assert examples[1]["before"] == "incoming"
+    assert examples[1]["after"] == "They approach!"
+
+
+def test_migration_1_idempotent_on_already_migrated(bare_conn):
+    """Running migration twice does NOT duplicate rows."""
+    conn = bare_conn
+    # Simulate old-state schema
+    conn.execute("""
+        CREATE TABLE characters (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            race TEXT NOT NULL,
+            class TEXT NOT NULL,
+            voice_examples TEXT DEFAULT ''
+        )
+    """)
+    conn.execute(
+        "INSERT INTO characters (name, race, class, voice_examples) "
+        "VALUES ('Jaina', 'Human', 'Mage', 'hello -> Well met!')"
+    )
+    conn.commit()
+
+    up = _load_migration_up()
+
+    # First run migrates the data
+    up(conn)
+    char_id = conn.execute("SELECT id FROM characters WHERE name='Jaina'").fetchone()[0]
+    examples = get_voice_examples(conn, char_id)
+    assert len(examples) == 1
+
+    # Second run must NOT duplicate
+    up(conn)
+    examples2 = get_voice_examples(conn, char_id)
+    assert len(examples2) == 1
+    assert examples2[0]["before"] == "hello"
+    assert examples2[0]["after"] == "Well met!"
 
 
 # ── Settings ──────────────────────────────────────────────────────────────────
