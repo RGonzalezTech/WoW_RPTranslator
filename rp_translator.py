@@ -1205,11 +1205,11 @@ class MainWindow(tk.Tk):
         def run():
             result = call_llm(system_prompt,
                               f"Translate: {user_message}")
-            self.after(0, lambda: self._on_translate_done(result))
+            self.after(0, lambda: self._on_translate_done(result, user_message))
 
         threading.Thread(target=run, daemon=True).start()
 
-    def _on_translate_done(self, result):
+    def _on_translate_done(self, result, user_message):
         self.translate_btn.config(text="Translate (Ctrl+Enter)")
         self._update_translate_state()
 
