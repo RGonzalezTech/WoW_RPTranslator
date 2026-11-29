@@ -934,8 +934,8 @@ class MainWindow(tk.Tk):
         apply_theme()
         self.configure(bg=PALETTE["bg"])
         self.title("RP Translator")
-        self.geometry("480x420")
-        self.minsize(400, 300)
+        self.geometry("520x520")
+        self.minsize(440, 380)
 
         # Apply always-on-top from settings
         self.attributes("-topmost", self.settings.get("always_on_top", False))
