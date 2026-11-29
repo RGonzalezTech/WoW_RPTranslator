@@ -66,6 +66,7 @@ The LLM matches that style. Hit "Generate Examples" to get a starter set.
 
 ```
 rp_translator.py    — the whole app (single file)
-characters.db       — SQLite, auto-created (auto-upgrades when new versions add features)
+characters.db       — SQLite, auto-created (auto-upgrades when new features are added)
+migrations/         — timestamped migration files, run automatically on startup (auto-upgrades when new versions add features)
 settings.json       — hotkey + always-on-top prefs
 ```
