@@ -403,7 +403,7 @@ def test_call_llm_timeout(monkeypatch):
     def mock_post(*args, **kwargs):
         raise req_module.exceptions.Timeout("timed out")
 
-    monkeypatch.setattr("rp_translator.requests.post", mock_post)
+    monkeypatch.setattr("llm.requests.post", mock_post)
     result = call_llm("system", "user message")
     assert "timed out" in result.lower()
 
@@ -414,7 +414,7 @@ def test_generate_voice_examples_returns_list(monkeypatch):
     def mock_call_llm(system_prompt, user_message, timeout=30):
         return '[{"before": "gj team", "after": "The Light protects us!"}, {"before": "incoming", "after": "They approach!"}]'
 
-    monkeypatch.setattr("rp_translator.call_llm", mock_call_llm)
+    monkeypatch.setattr("llm.call_llm", mock_call_llm)
     char = {"name": "Test", "race": "Human", "class": "Paladin",
             "backstory": "Knight of the Silver Hand", "notes": ""}
     result = generate_voice_examples(char)
@@ -432,7 +432,7 @@ def test_generate_voice_examples_fallback_text_parse(monkeypatch):
     def mock_call_llm(system_prompt, user_message, timeout=30):
         return "hello -> Greetings, mortal\nbye -> Farewell, champion!"
 
-    monkeypatch.setattr("rp_translator.call_llm", mock_call_llm)
+    monkeypatch.setattr("llm.call_llm", mock_call_llm)
     char = {"name": "Test", "race": "Orc", "class": "Warrior",
             "backstory": "", "notes": ""}
     result = generate_voice_examples(char)
@@ -461,7 +461,7 @@ def test_call_llm_does_not_embed_user_message_in_system_prompt(monkeypatch):
                 return {"choices": [{"message": {"content": "The Light protects us!"}}]}
         return FakeResp()
 
-    monkeypatch.setattr("rp_translator.requests.post", mock_post)
+    monkeypatch.setattr("llm.requests.post", mock_post)
 
     char = {"name": "Thrall", "race": "Orc", "class": "Shaman",
             "backstory": "Warchief", "notes": ""}
