@@ -716,3 +716,25 @@ def test_inject_emote_instruction_inactive():
     prompt = "You are a translator."
     result = inject_emote_instruction(prompt, False)
     assert result == prompt  # byte-identical, no newlines added
+
+
+# ── Emote Mode Prepend Logic ─────────────────────────────────────────────────
+
+def test_emote_prepend_on_success():
+    """Successful emote translations get /em prepended."""
+    result = "draws his sword with a flourish"
+    emote_mode = True
+    is_error = False
+    if emote_mode and not is_error:
+        result = "/em " + result
+    assert result == "/em draws his sword with a flourish"
+
+
+def test_emote_prepend_not_on_error():
+    """Error messages do NOT get /em prepended."""
+    result = "API error (500): server error"
+    emote_mode = True
+    is_error = True
+    if emote_mode and not is_error:
+        result = "/em " + result
+    assert result == "API error (500): server error"

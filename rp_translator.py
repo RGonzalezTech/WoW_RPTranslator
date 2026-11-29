@@ -1216,23 +1216,27 @@ class MainWindow(tk.Tk):
         if not user_message:
             return
 
+        # Detect /em prefix before building the system prompt
+        is_emote, user_message = detect_emote_prefix(user_message)
+
         char = get_character(self.conn, self.selected_character_id)
         if not char:
             return
 
         voice_examples = get_voice_examples(self.conn, self.selected_character_id)
         system_prompt = build_system_prompt(char, voice_examples)
+        system_prompt = inject_emote_instruction(system_prompt, is_emote)
 
         self.translate_btn.config(text="Translating...", state="disabled")
 
         def run():
             result = call_llm(system_prompt,
                               f"Translate: {user_message}")
-            self.after(0, lambda: self._on_translate_done(result, user_message))
+            self.after(0, lambda: self._on_translate_done(result, user_message, is_emote))
 
         threading.Thread(target=run, daemon=True).start()
 
-    def _on_translate_done(self, result, user_message):
+    def _on_translate_done(self, result, user_message, emote_mode=False):
         self.translate_btn.config(text="Translate (Ctrl+Enter)")
         self._update_translate_state()
 
@@ -1245,6 +1249,9 @@ class MainWindow(tk.Tk):
             self.result_text.tag_add("error", "1.0", "end")
             self.result_text.tag_config("error", foreground=PALETTE["error"])
         else:
+            # Prepend /em for emote mode (only on successful translation)
+            if emote_mode:
+                result = "/em " + result
             self.result_text.insert("1.0", result)
             self.result_text.tag_remove("error", "1.0", "end")
             # Auto-copy to clipboard
