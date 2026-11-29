@@ -9,7 +9,7 @@ Desktop tool that rewrites your messages into your WoW character's voice. Pick y
 ```
 pip install -r requirements.txt
 set OPENROUTER_API_KEY=sk-or-...
-python rp_translator.py
+python main.py
 ```
 
 Press Ctrl+Shift+T from anywhere (even in-game), type, hit Translate, paste.
@@ -67,7 +67,7 @@ The LLM matches that style. Hit "Generate Examples" to get a starter set.
 ## Files
 
 ```
-rp_translator.py    — the whole app (single file)
+rp_translator/       — the app package (data, llm, ui)
 characters.db       — SQLite, auto-created (auto-upgrades when new features are added)
 migrations/         — timestamped migration files, run automatically on startup (auto-upgrades when new versions add features)
 settings.json       — hotkey + always-on-top prefs
