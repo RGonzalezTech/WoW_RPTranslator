@@ -31,6 +31,7 @@ jobs:
             --onefile `
             --windowed `
             --name "RP Translator" `
+            --add-data "migrations;migrations" `
             --hidden-import pynput.keyboard._win32 `
             --hidden-import pynput.mouse._win32 `
             --hidden-import tkinter.ttk `

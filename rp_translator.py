@@ -1,17 +1,132 @@
 """RP Translator — rewrite messages in your WoW character's voice."""
 
+import importlib.util
 import json
 import os
 import sqlite3
 import sys
+from datetime import datetime
 
 # ── Database ──────────────────────────────────────────────────────────────────
 
+def _seed_schema_versions(conn):
+    """Ensure _schema_versions table exists and backfill migration 1 for existing DBs."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS _schema_versions (filename TEXT PRIMARY KEY)"
+    )
+    already = conn.execute(
+        "SELECT COUNT(*) FROM _schema_versions"
+    ).fetchone()[0]
+    if already > 0:
+        return
+    # Check if voice_examples table already exists (state C: already migrated by old code)
+    tbl = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='voice_examples'"
+    ).fetchone()
+    if tbl is not None:
+        conn.execute(
+            "INSERT INTO _schema_versions (filename) VALUES (?)",
+            ("20251125214500-extract-voice-examples.py",),
+        )
+        conn.commit()
+
+
+def _discover_migrations():
+    """Return sorted list of (filename, fullpath) for .py migration files.
+
+    Handles frozen (sys._MEIPASS) vs source (_app_dir()/migrations/).
+    Returns empty list if the directory is missing.
+    """
+    if getattr(sys, "frozen", False):
+        mig_dir = os.path.join(sys._MEIPASS, "migrations")
+    else:
+        mig_dir = os.path.join(_app_dir(), "migrations")
+
+    if not os.path.isdir(mig_dir):
+        return []
+
+    files = []
+    for fname in os.listdir(mig_dir):
+        if fname.endswith(".py") and fname != "__init__.py":
+            files.append((fname, os.path.join(mig_dir, fname)))
+    files.sort(key=lambda x: x[0])
+    return files
+
+
+def _run_pending_migrations(conn):
+    """Seed schema versions, then run any unapplied .py migration files.
+
+    Each migration file must define an `up(conn)` function.
+    Filenames are recorded in _schema_versions after successful execution.
+    """
+    _seed_schema_versions(conn)
+
+    applied = set(
+        r[0] for r in conn.execute("SELECT filename FROM _schema_versions").fetchall()
+    )
+
+    for filename, fullpath in _discover_migrations():
+        if filename in applied:
+            continue
+        spec = importlib.util.spec_from_file_location(
+            filename.rstrip(".py"), fullpath
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.up(conn)
+        conn.execute(
+            "INSERT INTO _schema_versions (filename) VALUES (?)", (filename,)
+        )
+        conn.commit()
+
+
+MIGRATION_TEMPLATE = '''"""\
+{description}\
+"""
+
+
+def up(conn):
+    conn.executescript("""
+        -- SQL here
+    """)
+'''
+
+
+def _create_migration_template(description):
+    """Create a timestamped migration file and return its path.
+
+    Creates migrations/ directory under _app_dir() if it doesn't exist.
+    The filename is YYYYMMDDHHMMSS-{description}.py.
+    """
+    mig_dir = os.path.join(_app_dir(), "migrations")
+    os.makedirs(mig_dir, exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+    # Sanitize description for filename: lowercase, replace spaces/specials with hyphens
+    safe = "".join(c if c.isalnum() or c == "-" else "-" for c in description.lower())
+    safe = safe.strip("-")
+    if not safe:
+        safe = "migration"
+
+    filename = f"{timestamp}-{safe}.py"
+    filepath = os.path.join(mig_dir, filename)
+
+    content = MIGRATION_TEMPLATE.format(description=description)
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(content)
+
+    return filepath
+
+
 def init_db(conn=None):
-    """Create tables if they don't exist. Migrates old voice_examples column. Returns the connection."""
+    """Create tables if they don't exist. Runs pending migrations. Returns the connection."""
     if conn is None:
         conn = sqlite3.connect(_db_path())
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS _schema_versions (filename TEXT PRIMARY KEY)"
+    )
+    _run_pending_migrations(conn)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS characters (
             id INTEGER PRIMARY KEY,
@@ -33,43 +148,7 @@ def init_db(conn=None):
         )
     """)
     conn.commit()
-    _migrate_voice_examples(conn)
     return conn
-
-
-def _migrate_voice_examples(conn):
-    """Migrate old voice_examples TEXT column to the new voice_examples table."""
-    # Check if migration already ran (any rows in voice_examples table)
-    already = conn.execute(
-        "SELECT COUNT(*) FROM voice_examples"
-    ).fetchone()[0]
-    if already > 0:
-        return
-
-    # Also skip if old column doesn't exist
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(characters)").fetchall()]
-    if "voice_examples" not in cols:
-        return
-
-    rows = conn.execute(
-        "SELECT id, voice_examples FROM characters WHERE voice_examples != ''"
-    ).fetchall()
-    if not rows:
-        return
-
-    for char_id, text in rows:
-        for line in text.strip().split("\n"):
-            line = line.strip()
-            if not line:
-                continue
-            # Split on first " -> "
-            if " -> " in line:
-                before, after = line.split(" -> ", 1)
-                conn.execute(
-                    "INSERT INTO voice_examples (character_id, before_text, after_text) VALUES (?, ?, ?)",
-                    (char_id, before.strip(), after.strip()),
-                )
-    conn.commit()
 
 
 def _app_dir():
@@ -197,6 +276,62 @@ def clear_voice_examples(conn, character_id):
     )
     conn.commit()
     return cur.rowcount
+
+
+# ── Translation History CRUD ──────────────────────────────────────────────────
+
+def save_translation(conn, character_id, original, translated):
+    """Insert a translation history row. Returns the new row id."""
+    cur = conn.execute(
+        "INSERT INTO translations (character_id, original_text, translated_text) "
+        "VALUES (?, ?, ?)",
+        (character_id, original, translated),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def get_translation_history(conn, limit=50, character_id=None):
+    """Return translation history rows, newest first.
+
+    Each dict: id, character_id, character_name, original, translated, created_at.
+    LEFT JOINs characters to get the name; name is None if character deleted.
+    """
+    if character_id is not None:
+        rows = conn.execute(
+            """SELECT t.id, t.character_id, c.name, t.original_text, t.translated_text, t.created_at
+               FROM translations t
+               LEFT JOIN characters c ON t.character_id = c.id
+               WHERE t.character_id = ?
+               ORDER BY t.created_at DESC, t.id DESC LIMIT ?""",
+            (character_id, limit),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """SELECT t.id, t.character_id, c.name, t.original_text, t.translated_text, t.created_at
+               FROM translations t
+               LEFT JOIN characters c ON t.character_id = c.id
+               ORDER BY t.created_at DESC, t.id DESC LIMIT ?""",
+            (limit,),
+        ).fetchall()
+    return [
+        {
+            "id": r[0],
+            "character_id": r[1],
+            "character_name": r[2],
+            "original": r[3],
+            "translated": r[4],
+            "created_at": r[5],
+        }
+        for r in rows
+    ]
+
+
+def delete_translation(conn, id):
+    """Delete a translation history row by id. Returns True if deleted."""
+    cur = conn.execute("DELETE FROM translations WHERE id = ?", (id,))
+    conn.commit()
+    return cur.rowcount > 0
 
 
 # ── Settings ──────────────────────────────────────────────────────────────────
@@ -936,11 +1071,46 @@ class MainWindow(tk.Tk):
         )
         self.copy_btn.pack(side="left")
 
+        # History panel
+        hist = ttk.LabelFrame(self, text="History", padding=6)
+        hist.pack(fill="both", expand=True, padx=8, pady=4)
+
+        hist_inner = tk.Frame(hist)
+        hist_inner.pack(fill="both", expand=True)
+
+        scrollbar = tk.Scrollbar(hist_inner)
+        scrollbar.pack(side="right", fill="y")
+
+        self.history_listbox = tk.Listbox(
+            hist_inner,
+            height=7,
+            bg=PALETTE["text_bg"],
+            fg=PALETTE["text_fg"],
+            selectbackground=PALETTE["accent"],
+            selectforeground=PALETTE["text_bg"],
+            relief="solid",
+            borderwidth=1,
+            font=("Segoe UI", 9),
+            yscrollcommand=scrollbar.set,
+        )
+        self.history_listbox.pack(side="left", fill="both", expand=True)
+        scrollbar.config(command=self.history_listbox.yview)
+
+        self.history_listbox.bind("<Double-1>", self._on_history_double_click)
+
+        ttk.Button(
+            hist,
+            text="Clear History",
+            command=self._clear_history,
+        ).pack(pady=(4, 0))
+
         # Status bar
         self.hotkey_status = ttk.Label(
             self, text="Hotkey: starting...", foreground=PALETTE["dim"]
         )
         self.hotkey_status.pack(side="bottom", anchor="w", padx=8, pady=(2, 4))
+
+        self._refresh_history()
 
     # ── Character management ──────────────────────────────────────────────
 
@@ -1035,11 +1205,11 @@ class MainWindow(tk.Tk):
         def run():
             result = call_llm(system_prompt,
                               f"Translate: {user_message}")
-            self.after(0, lambda: self._on_translate_done(result))
+            self.after(0, lambda: self._on_translate_done(result, user_message))
 
         threading.Thread(target=run, daemon=True).start()
 
-    def _on_translate_done(self, result):
+    def _on_translate_done(self, result, user_message):
         self.translate_btn.config(text="Translate (Ctrl+Enter)")
         self._update_translate_state()
 
@@ -1056,6 +1226,14 @@ class MainWindow(tk.Tk):
             self.result_text.tag_remove("error", "1.0", "end")
             # Auto-copy to clipboard
             self._copy_result()
+            # Save to history
+            save_translation(
+                self.conn,
+                self.selected_character_id,
+                user_message,
+                result,
+            )
+            self._refresh_history()
 
         self.result_text.config(state="disabled")
 
@@ -1070,6 +1248,84 @@ class MainWindow(tk.Tk):
             self.after(1500, lambda: self.copy_btn.config(text="Copy"))
         except Exception:
             pass  # clipboard may not be available
+
+    # ── History ────────────────────────────────────────────────────────────
+
+    def _refresh_history(self):
+        """Reload the history listbox from the database."""
+        self.history_listbox.delete(0, "end")
+        rows = get_translation_history(self.conn, limit=50)
+        for row in rows:
+            label = self._format_history_row(row)
+            self.history_listbox.insert("end", label)
+
+    @staticmethod
+    def _format_history_row(row):
+        """Format a history row as '[HH:MM] Name: original -> translated' (truncated)."""
+        created_at = row.get("created_at", "")
+        time_str = ""
+        if created_at:
+            try:
+                # created_at is ISO format: '2025-11-28T14:30:00'
+                dt = datetime.fromisoformat(created_at)
+                time_str = dt.strftime("%H:%M")
+            except (ValueError, TypeError):
+                # Fallback: try to extract time from string
+                if "T" in created_at:
+                    time_part = created_at.split("T")[1][:5]
+                    time_str = time_part if len(time_part) == 5 else ""
+                elif " " in created_at:
+                    time_part = created_at.split(" ")[1][:5]
+                    time_str = time_part if len(time_part) == 5 else ""
+
+        name = row.get("character_name") or "?"
+        original = row.get("original", "")
+        translated = row.get("translated", "")
+
+        # Truncate long entries
+        full = f"[{time_str}] {name}: {original} -> {translated}"
+        if len(full) > 80:
+            # Preserve the prefix and truncate the middle
+            prefix = f"[{time_str}] {name}: "
+            suffix = f" -> {translated}"
+            remaining = 80 - len(prefix) - len(suffix)
+            if remaining > 10:
+                full = prefix + original[:remaining] + "..." + suffix
+            else:
+                full = full[:77] + "..."
+
+        return full
+
+    def _on_history_double_click(self, event):
+        """Copy the selected history entry's translated text to clipboard."""
+        sel = self.history_listbox.curselection()
+        if not sel:
+            return
+        idx = sel[0]
+        rows = get_translation_history(self.conn, limit=50)
+        if idx < len(rows):
+            translated = rows[idx].get("translated", "")
+            if translated:
+                try:
+                    import pyperclip
+                    pyperclip.copy(translated)
+                    self.hotkey_status.config(text="Copied!", foreground=PALETTE["accent"])
+                    self.after(1500, lambda: self.hotkey_status.config(
+                        text=f"Hotkey: {self.settings.get('hotkey', '')}",
+                        foreground=PALETTE["dim"]))
+                except Exception:
+                    pass
+
+    def _clear_history(self):
+        """Delete all translation history after confirmation."""
+        if not messagebox.askyesno(
+            "Clear History",
+            "Delete all translation history?",
+        ):
+            return
+        self.conn.execute("DELETE FROM translations")
+        self.conn.commit()
+        self._refresh_history()
 
 
 # ── Entry Point ───────────────────────────────────────────────────────────────
@@ -1190,4 +1446,23 @@ def main():
 
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="RP Translator — rewrite messages in your WoW character's voice"
+    )
+    parser.add_argument(
+        "--create-migration",
+        type=str,
+        dest="create_migration",
+        metavar="DESCRIPTION",
+        help="Create a timestamped migration file template and exit",
+    )
+    args = parser.parse_args()
+
+    if args.create_migration:
+        path = _create_migration_template(args.create_migration)
+        print(f"Created migration: {path}")
+        sys.exit(0)
+
     main()

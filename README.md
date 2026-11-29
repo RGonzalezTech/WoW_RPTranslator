@@ -19,6 +19,7 @@ Press Ctrl+Shift+T from anywhere (even in-game), type, hit Translate, paste.
 - **Auto-generate voice examples** — one click fills example lines from race/class/backstory
 - **Clipboard output** — result auto-copies, ready to paste in chat
 - **WoW token passthrough** — `%t`, `%f`, `%n` ride through untouched
+- **Translation history** — scroll past translations, click to re-copy
 - **Global hotkey** — configurable (default Ctrl+Shift+T), summons from anywhere
 - **Always-on-top toggle** — float over the game in windowed mode
 
@@ -65,6 +66,7 @@ The LLM matches that style. Hit "Generate Examples" to get a starter set.
 
 ```
 rp_translator.py    — the whole app (single file)
-characters.db       — SQLite, auto-created
+characters.db       — SQLite, auto-created (auto-upgrades when new features are added)
+migrations/         — timestamped migration files, run automatically on startup (auto-upgrades when new versions add features)
 settings.json       — hotkey + always-on-top prefs
 ```
