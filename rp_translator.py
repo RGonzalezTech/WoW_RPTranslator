@@ -1071,11 +1071,46 @@ class MainWindow(tk.Tk):
         )
         self.copy_btn.pack(side="left")
 
+        # History panel
+        hist = ttk.LabelFrame(self, text="History", padding=6)
+        hist.pack(fill="both", expand=True, padx=8, pady=4)
+
+        hist_inner = tk.Frame(hist)
+        hist_inner.pack(fill="both", expand=True)
+
+        scrollbar = tk.Scrollbar(hist_inner)
+        scrollbar.pack(side="right", fill="y")
+
+        self.history_listbox = tk.Listbox(
+            hist_inner,
+            height=7,
+            bg=PALETTE["text_bg"],
+            fg=PALETTE["text_fg"],
+            selectbackground=PALETTE["accent"],
+            selectforeground=PALETTE["text_bg"],
+            relief="solid",
+            borderwidth=1,
+            font=("Segoe UI", 9),
+            yscrollcommand=scrollbar.set,
+        )
+        self.history_listbox.pack(side="left", fill="both", expand=True)
+        scrollbar.config(command=self.history_listbox.yview)
+
+        self.history_listbox.bind("<Double-1>", self._on_history_double_click)
+
+        ttk.Button(
+            hist,
+            text="Clear History",
+            command=self._clear_history,
+        ).pack(pady=(4, 0))
+
         # Status bar
         self.hotkey_status = ttk.Label(
             self, text="Hotkey: starting...", foreground=PALETTE["dim"]
         )
         self.hotkey_status.pack(side="bottom", anchor="w", padx=8, pady=(2, 4))
+
+        self._refresh_history()
 
     # ── Character management ──────────────────────────────────────────────
 
@@ -1191,6 +1226,14 @@ class MainWindow(tk.Tk):
             self.result_text.tag_remove("error", "1.0", "end")
             # Auto-copy to clipboard
             self._copy_result()
+            # Save to history
+            save_translation(
+                self.conn,
+                self.selected_character_id,
+                user_message,
+                result,
+            )
+            self._refresh_history()
 
         self.result_text.config(state="disabled")
 
@@ -1205,6 +1248,80 @@ class MainWindow(tk.Tk):
             self.after(1500, lambda: self.copy_btn.config(text="Copy"))
         except Exception:
             pass  # clipboard may not be available
+
+    # ── History ────────────────────────────────────────────────────────────
+
+    def _refresh_history(self):
+        """Reload the history listbox from the database."""
+        self.history_listbox.delete(0, "end")
+        rows = get_translation_history(self.conn, limit=50)
+        for row in rows:
+            label = self._format_history_row(row)
+            self.history_listbox.insert("end", label)
+
+    @staticmethod
+    def _format_history_row(row):
+        """Format a history row as '[HH:MM] Name: original -> translated' (truncated)."""
+        created_at = row.get("created_at", "")
+        time_str = ""
+        if created_at:
+            try:
+                # created_at is ISO format: '2025-11-28T14:30:00'
+                dt = datetime.fromisoformat(created_at)
+                time_str = dt.strftime("%H:%M")
+            except (ValueError, TypeError):
+                # Fallback: try to extract time from string
+                if "T" in created_at:
+                    time_part = created_at.split("T")[1][:5]
+                    time_str = time_part if len(time_part) == 5 else ""
+                elif " " in created_at:
+                    time_part = created_at.split(" ")[1][:5]
+                    time_str = time_part if len(time_part) == 5 else ""
+
+        name = row.get("character_name") or "?"
+        original = row.get("original", "")
+        translated = row.get("translated", "")
+
+        # Truncate long entries
+        full = f"[{time_str}] {name}: {original} -> {translated}"
+        if len(full) > 80:
+            # Preserve the prefix and truncate the middle
+            prefix = f"[{time_str}] {name}: "
+            suffix = f" -> {translated}"
+            remaining = 80 - len(prefix) - len(suffix)
+            if remaining > 10:
+                full = prefix + original[:remaining] + "..." + suffix
+            else:
+                full = full[:77] + "..."
+
+        return full
+
+    def _on_history_double_click(self, event):
+        """Copy the selected history entry's translated text to clipboard."""
+        sel = self.history_listbox.curselection()
+        if not sel:
+            return
+        idx = sel[0]
+        rows = get_translation_history(self.conn, limit=50)
+        if idx < len(rows):
+            translated = rows[idx].get("translated", "")
+            if translated:
+                try:
+                    import pyperclip
+                    pyperclip.copy(translated)
+                except Exception:
+                    pass
+
+    def _clear_history(self):
+        """Delete all translation history after confirmation."""
+        if not messagebox.askyesno(
+            "Clear History",
+            "Delete all translation history?",
+        ):
+            return
+        self.conn.execute("DELETE FROM translations")
+        self.conn.commit()
+        self._refresh_history()
 
 
 # ── Entry Point ───────────────────────────────────────────────────────────────
