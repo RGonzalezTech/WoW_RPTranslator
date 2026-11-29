@@ -1,4 +1,4 @@
-# ── Voice Examples CRUD ───────────────────────────────────────────────────────
+"""RP Translator — voice example CRUD operations."""
 
 def get_voice_examples(conn, character_id):
     """Return all voice examples for a character as a list of {id, before, after} dicts."""

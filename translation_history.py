@@ -1,4 +1,4 @@
-# ── Translation History CRUD ──────────────────────────────────────────────────
+"""RP Translator — translation history CRUD operations."""
 
 def save_translation(conn, character_id, original, translated):
     """Insert a translation history row. Returns the new row id."""

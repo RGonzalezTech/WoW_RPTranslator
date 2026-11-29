@@ -1,9 +1,5 @@
 """RP Translator — rewrite messages in your WoW character's voice."""
 
-import sqlite3
-import sys
-import tkinter as tk
-
 from main_window import MainWindow
 
 from database import (
