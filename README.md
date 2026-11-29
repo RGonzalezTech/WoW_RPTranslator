@@ -2,6 +2,8 @@
 
 Desktop tool that rewrites your messages into your WoW character's voice. Pick your paladin, type "gj team," get "The Light protects us!" on your clipboard.
 
+> 📖 **Need help?** → [Full documentation & usage guide](https://sites.google.com/view/wow-rptranslator-help/full-page-embed)
+
 ## Quick Start
 
 ```
