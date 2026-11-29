@@ -663,3 +663,56 @@ def test_create_migration_creates_dir_if_missing(tmp_path):
     mig_dir = os.path.join(str(tmp_path), "migrations")
     assert os.path.isdir(mig_dir)
     assert os.path.exists(path)
+
+
+# ── Emote Mode Helpers ───────────────────────────────────────────────────────
+
+def test_detect_emote_prefix_em():
+    from rp_translator import detect_emote_prefix
+    is_emote, stripped = detect_emote_prefix("/em waves at the crowd")
+    assert is_emote is True
+    assert stripped == "waves at the crowd"
+
+def test_detect_emote_prefix_e():
+    from rp_translator import detect_emote_prefix
+    is_emote, stripped = detect_emote_prefix("/e bows deeply")
+    assert is_emote is True
+    assert stripped == "bows deeply"
+
+def test_detect_emote_prefix_me():
+    from rp_translator import detect_emote_prefix
+    is_emote, stripped = detect_emote_prefix("/me laughs")
+    assert is_emote is True
+    assert stripped == "laughs"
+
+def test_detect_emote_prefix_case_insensitive():
+    from rp_translator import detect_emote_prefix
+    is_emote, stripped = detect_emote_prefix("/EM SHOUTS")
+    assert is_emote is True
+    assert stripped == "SHOUTS"
+
+def test_detect_emote_prefix_no_match():
+    from rp_translator import detect_emote_prefix
+    is_emote, stripped = detect_emote_prefix("hello there")
+    assert is_emote is False
+    assert stripped == "hello there"
+
+def test_detect_emote_prefix_no_space():
+    from rp_translator import detect_emote_prefix
+    is_emote, stripped = detect_emote_prefix("/emote")  # no space after /em
+    assert is_emote is False
+    assert stripped == "/emote"
+
+def test_inject_emote_instruction_active():
+    from rp_translator import inject_emote_instruction
+    prompt = "You are a translator."
+    result = inject_emote_instruction(prompt, True)
+    assert "EMOTE MODE" in result
+    assert "You are a translator." in result  # original preserved
+    assert "third-person" in result
+
+def test_inject_emote_instruction_inactive():
+    from rp_translator import inject_emote_instruction
+    prompt = "You are a translator."
+    result = inject_emote_instruction(prompt, False)
+    assert result == prompt  # byte-identical, no newlines added

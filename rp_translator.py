@@ -398,6 +398,29 @@ wording and style; the meaning, facts, and intent stay exactly the
 same. Keep it short, like real WoW chat. Game codes
 (%t, %f, %n) pass through unchanged."""
 
+EMOTE_MODE_INSTRUCTION = (
+    "EMOTE MODE: The message describes an action, not speech. "
+    "Rewrite it as a short third-person narrative emote -- "
+    "no quotes, no dialogue tags. "
+    "Game codes (%t, %f, %n) pass through unchanged."
+)
+
+import re
+_EMOTE_RE = re.compile(r"^/(?:em|e|me)\s+", re.IGNORECASE)
+
+def detect_emote_prefix(message):
+    """Return (is_emote, stripped_message)."""
+    m = _EMOTE_RE.match(message)
+    if m:
+        return True, message[m.end():]
+    return False, message
+
+def inject_emote_instruction(prompt, emote_mode):
+    """Append emote instruction to prompt when emote_mode is True."""
+    if not emote_mode:
+        return prompt
+    return prompt + "\n\n" + EMOTE_MODE_INSTRUCTION
+
 
 def build_system_prompt(character, voice_examples=None):
     """Build the system prompt from character dict and optional voice examples list."""
