@@ -28,3 +28,6 @@ Thumbs.db
 
 # Local settings (user-specific, not tracked)
 settings.json
+
+# Worktrees
+.worktrees/
