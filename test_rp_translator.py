@@ -403,7 +403,7 @@ def test_call_llm_timeout(monkeypatch):
     def mock_post(*args, **kwargs):
         raise req_module.exceptions.Timeout("timed out")
 
-    monkeypatch.setattr("llm.requests.post", mock_post)
+    monkeypatch.setattr("rp_translator.llm.llm.requests.post", mock_post)
     result = call_llm("system", "user message")
     assert "timed out" in result.lower()
 
@@ -414,7 +414,7 @@ def test_generate_voice_examples_returns_list(monkeypatch):
     def mock_call_llm(system_prompt, user_message, timeout=30):
         return '[{"before": "gj team", "after": "The Light protects us!"}, {"before": "incoming", "after": "They approach!"}]'
 
-    monkeypatch.setattr("llm.call_llm", mock_call_llm)
+    monkeypatch.setattr("rp_translator.llm.llm.call_llm", mock_call_llm)
     char = {"name": "Test", "race": "Human", "class": "Paladin",
             "backstory": "Knight of the Silver Hand", "notes": ""}
     result = generate_voice_examples(char)
@@ -432,7 +432,7 @@ def test_generate_voice_examples_fallback_text_parse(monkeypatch):
     def mock_call_llm(system_prompt, user_message, timeout=30):
         return "hello -> Greetings, mortal\nbye -> Farewell, champion!"
 
-    monkeypatch.setattr("llm.call_llm", mock_call_llm)
+    monkeypatch.setattr("rp_translator.llm.llm.call_llm", mock_call_llm)
     char = {"name": "Test", "race": "Orc", "class": "Warrior",
             "backstory": "", "notes": ""}
     result = generate_voice_examples(char)
@@ -461,7 +461,7 @@ def test_call_llm_does_not_embed_user_message_in_system_prompt(monkeypatch):
                 return {"choices": [{"message": {"content": "The Light protects us!"}}]}
         return FakeResp()
 
-    monkeypatch.setattr("llm.requests.post", mock_post)
+    monkeypatch.setattr("rp_translator.llm.llm.requests.post", mock_post)
 
     char = {"name": "Thrall", "race": "Orc", "class": "Shaman",
             "backstory": "Warchief", "notes": ""}
@@ -534,7 +534,7 @@ def test_discover_migrations_empty_dir(tmp_path):
     from rp_translator import _discover_migrations
     empty_dir = tmp_path / "migrations"
     empty_dir.mkdir()
-    with patch("database._app_dir", return_value=str(tmp_path)):
+    with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
         result = _discover_migrations()
     assert result == []
 
@@ -548,7 +548,7 @@ def test_discover_migrations_sorts_by_filename(tmp_path):
     (mig_dir / "20251202000000-beta.py").write_text("")
     (mig_dir / "20251201000000-alpha.py").write_text("")
     (mig_dir / "__init__.py").write_text("")
-    with patch("database._app_dir", return_value=str(tmp_path)):
+    with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
         result = _discover_migrations()
     # Should be sorted, __init__ excluded
     assert len(result) == 2
@@ -560,7 +560,7 @@ def test_discover_migrations_missing_dir(tmp_path):
     """Returns empty list when directory doesn't exist."""
     from unittest.mock import patch
     from rp_translator import _discover_migrations
-    with patch("database._app_dir", return_value=str(tmp_path)):
+    with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
         result = _discover_migrations()
     assert result == []
 
@@ -578,7 +578,7 @@ def up(conn):
     conn.execute("CREATE TABLE test_mig (id INTEGER PRIMARY KEY)")
 """)
 
-    with patch("database._discover_migrations", return_value=[
+    with patch("rp_translator.data.database._discover_migrations", return_value=[
         ("20251201000000-test-migration.py", str(mig_file)),
     ]):
         _run_pending_migrations(bare_conn)
@@ -613,7 +613,7 @@ def test_run_pending_migrations_skips_applied(bare_conn, tmp_path):
     mig_file = mig_dir / "20251201000000-test-migration.py"
     mig_file.write_text(f"def up(conn):\n    open(r'{side_effect_file}', 'w').write('ran')\n")
 
-    with patch("database._discover_migrations", return_value=[
+    with patch("rp_translator.data.database._discover_migrations", return_value=[
         ("20251201000000-test-migration.py", str(mig_file)),
     ]):
         _run_pending_migrations(bare_conn)
@@ -627,7 +627,7 @@ def test_create_migration_creates_file(tmp_path):
     from unittest.mock import patch
     from rp_translator import _create_migration_template
 
-    with patch("database._app_dir", return_value=str(tmp_path)):
+    with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
         path = _create_migration_template("add-character-notes")
 
     assert path.endswith("add-character-notes.py")
@@ -645,7 +645,7 @@ def test_create_migration_template_contents(tmp_path):
     from rp_translator import _create_migration_template
 
     desc = "my test migration"
-    with patch("database._app_dir", return_value=str(tmp_path)):
+    with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
         path = _create_migration_template(desc)
 
     assert os.path.exists(path)
@@ -659,7 +659,7 @@ def test_create_migration_creates_dir_if_missing(tmp_path):
     from unittest.mock import patch
     from rp_translator import _create_migration_template
 
-    with patch("database._app_dir", return_value=str(tmp_path)):
+    with patch("rp_translator.data.database._app_dir", return_value=str(tmp_path)):
         path = _create_migration_template("test")
 
     mig_dir = os.path.join(str(tmp_path), "migrations")

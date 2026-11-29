@@ -155,7 +155,8 @@ def _app_dir():
     """Writable directory for data files. Exe dir when frozen, script dir otherwise."""
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.abspath(__file__))
+    # database.py is two levels deep (rp_translator/data/), so go up to project root
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def _db_path():

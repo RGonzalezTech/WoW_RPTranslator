@@ -5,11 +5,13 @@ import tkinter as tk
 import webbrowser
 from tkinter import ttk, messagebox
 
-from theme import PALETTE, _style_text
-from database import get_character, add_character, update_character
-from voice_examples import get_voice_examples, add_voice_example, clear_voice_examples
-from llm import generate_voice_examples
-from settings_api import README_URL
+from rp_translator.ui.theme import PALETTE, _style_text
+from rp_translator.data import (
+    get_character, add_character, update_character,
+    get_voice_examples, add_voice_example, clear_voice_examples,
+    README_URL,
+)
+from rp_translator.llm import generate_voice_examples
 
 
 class CharacterDialog(tk.Toplevel):

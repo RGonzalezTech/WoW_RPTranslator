@@ -5,24 +5,20 @@ import tkinter as tk
 from datetime import datetime
 from tkinter import ttk, messagebox
 
-from database import (
+from rp_translator.data import (
     get_character, list_characters, delete_character,
-)
-from voice_examples import get_voice_examples
-from translation_history import (
+    get_voice_examples,
     save_translation, get_translation_history,
-)
-from quick_phrases import (
     add_quick_phrase, get_quick_phrases, update_quick_phrase,
     delete_quick_phrase, get_quick_phrase_count,
+    load_settings, save_settings,
 )
-from settings_api import load_settings, save_settings
-from llm import (
+from rp_translator.llm import (
     build_system_prompt, detect_emote_prefix, inject_emote_instruction,
     call_llm,
 )
-from theme import PALETTE, apply_theme, _style_text
-from dialogs import CharacterDialog
+from rp_translator.ui.theme import PALETTE, apply_theme, _style_text
+from rp_translator.ui.dialogs import CharacterDialog
 
 
 class MainWindow(tk.Tk):

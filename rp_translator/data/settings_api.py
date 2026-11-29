@@ -3,7 +3,7 @@
 import json
 import os
 
-from database import _app_dir
+from rp_translator.data.database import _app_dir
 
 
 # ── Settings ──────────────────────────────────────────────────────────────────

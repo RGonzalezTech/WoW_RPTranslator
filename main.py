@@ -5,10 +5,8 @@ import sqlite3
 import sys
 import tkinter as tk
 
-from database import _create_migration_template, _db_path, init_db
-from dialogs import _show_api_key_error_dialog
-from main_window import MainWindow
-from settings_api import check_api_key
+from rp_translator.data import _create_migration_template, _db_path, init_db, check_api_key
+from rp_translator.ui import MainWindow, _show_api_key_error_dialog
 
 
 def main():
