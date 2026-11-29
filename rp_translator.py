@@ -1124,6 +1124,12 @@ class MainWindow(tk.Tk):
             top, text="No characters — create one first", foreground=PALETTE["dim"]
         )
 
+        # Quick Phrases
+        self.quick_frame = ttk.LabelFrame(self, text="Quick Phrases", padding=6)
+        self.quick_frame.pack(fill="x", padx=8, pady=(0, 4))
+        self.quick_inner = ttk.Frame(self.quick_frame)
+        self.quick_inner.pack(fill="x")
+
         # Middle panel — Input
         mid = ttk.LabelFrame(self, text="Your Message", padding=6)
         mid.pack(fill="x", padx=8, pady=4)
@@ -1199,6 +1205,7 @@ class MainWindow(tk.Tk):
         self.hotkey_status.pack(side="bottom", anchor="w", padx=8, pady=(2, 4))
 
         self._refresh_history()
+        self._refresh_quick_phrases()
 
     # ── Character management ──────────────────────────────────────────────
 
@@ -1224,11 +1231,13 @@ class MainWindow(tk.Tk):
                 self.selected_character_id = self._char_map[names[0]]
 
         self._update_translate_state()
+        self._refresh_quick_phrases()
 
     def _on_char_selected(self, event=None):
         name = self.char_combo.get()
         self.selected_character_id = self._char_map.get(name)
         self._update_translate_state()
+        self._refresh_quick_phrases()
 
     def _new_character(self):
         dialog = CharacterDialog(self, self.conn)
@@ -1238,6 +1247,7 @@ class MainWindow(tk.Tk):
             self.char_combo.set(dialog.result["name"])
             self.selected_character_id = dialog.result["id"]
             self._update_translate_state()
+            self._refresh_quick_phrases()
 
     def _edit_character(self):
         if not self.selected_character_id:
@@ -1263,6 +1273,147 @@ class MainWindow(tk.Tk):
             delete_character(self.conn, self.selected_character_id)
             self.selected_character_id = None
             self._refresh_character_list()
+
+    # ── Quick Phrases ─────────────────────────────────────────────────────
+
+    def _refresh_quick_phrases(self):
+        """Rebuild the quick phrase button row for the selected character."""
+        for widget in self.quick_inner.winfo_children():
+            widget.destroy()
+
+        if not self.selected_character_id:
+            return
+
+        phrases = get_quick_phrases(self.conn, self.selected_character_id)
+        count = len(phrases)
+
+        for p in phrases:
+            btn = ttk.Button(
+                self.quick_inner, text=p["label"],
+                command=lambda phrase=p["phrase"]: self._on_phrase_click(phrase),
+            )
+            btn.pack(side="left", padx=1)
+            btn.bind(
+                "<Button-3>",
+                lambda e, pid=p["id"], w=btn: self._on_phrase_right_click(e, pid, w),
+            )
+
+        # "+" button (disabled at cap)
+        add_btn = ttk.Button(
+            self.quick_inner, text="+", width=3,
+            command=self._on_add_phrase,
+        )
+        add_btn.pack(side="left", padx=1)
+        if count >= 8:
+            add_btn.config(state="disabled")
+
+    def _on_phrase_click(self, phrase):
+        """Fill the input field with the phrase and translate."""
+        self.input_text.delete("1.0", "end")
+        self.input_text.insert("1.0", phrase)
+        self._update_translate_state()
+        self._translate()
+
+    def _on_phrase_right_click(self, event, phrase_id, widget):
+        """Show a right-click popup menu with Edit and Delete."""
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(
+            label="Edit...",
+            command=lambda: self._open_phrase_dialog(
+                self.selected_character_id, phrase_id
+            ),
+        )
+        menu.add_command(
+            label="Delete",
+            command=lambda: self._delete_phrase(phrase_id),
+        )
+        menu.tk_popup(event.x_root, event.y_root)
+
+    def _open_phrase_dialog(self, character_id, phrase_id=None):
+        """Open a Toplevel dialog to add or edit a quick phrase."""
+        is_edit = phrase_id is not None
+        dialog = tk.Toplevel(self)
+        dialog.title("Edit Phrase" if is_edit else "Add Phrase")
+        dialog.resizable(False, False)
+        dialog.transient(self)
+        dialog.grab_set()
+
+        frame = ttk.Frame(dialog, padding=10)
+        frame.pack()
+
+        ttk.Label(frame, text="Label:").grid(row=0, column=0, sticky="w", pady=2)
+        label_var = tk.StringVar()
+        label_entry = ttk.Entry(frame, textvariable=label_var, width=30)
+        label_entry.grid(row=0, column=1, pady=2, padx=(4, 0))
+
+        ttk.Label(frame, text="Phrase:").grid(row=1, column=0, sticky="w", pady=2)
+        phrase_var = tk.StringVar()
+        phrase_entry = ttk.Entry(frame, textvariable=phrase_var, width=30)
+        phrase_entry.grid(row=1, column=1, pady=2, padx=(4, 0))
+
+        if is_edit:
+            phrases = get_quick_phrases(self.conn, character_id)
+            for p in phrases:
+                if p["id"] == phrase_id:
+                    label_var.set(p["label"])
+                    phrase_var.set(p["phrase"])
+                    break
+
+        btn_row = ttk.Frame(frame)
+        btn_row.grid(row=2, column=0, columnspan=2, pady=(8, 0))
+
+        def save():
+            label = label_var.get().strip()
+            phrase = phrase_var.get().strip()
+            if not label or not phrase:
+                return
+            if is_edit:
+                update_quick_phrase(self.conn, phrase_id, label=label, phrase=phrase)
+            else:
+                add_quick_phrase(self.conn, character_id, label, phrase)
+            dialog.destroy()
+            self._refresh_quick_phrases()
+
+        ttk.Button(btn_row, text="Save", command=save).pack(side="left", padx=2)
+
+        if is_edit:
+            def del_and_close():
+                self._delete_phrase(phrase_id)
+                dialog.destroy()
+            ttk.Button(btn_row, text="Delete", command=del_and_close).pack(
+                side="left", padx=2
+            )
+
+        ttk.Button(btn_row, text="Cancel", command=dialog.destroy).pack(
+            side="left", padx=2
+        )
+
+        label_entry.focus_set()
+
+        # Center on parent
+        dialog.update_idletasks()
+        w, h = dialog.winfo_width(), dialog.winfo_height()
+        px, py = self.winfo_rootx(), self.winfo_rooty()
+        pw, ph = self.winfo_width(), self.winfo_height()
+        dialog.geometry(f"+{px + (pw - w) // 2}+{py + (ph - h) // 2}")
+
+    def _on_add_phrase(self):
+        """Handle the '+' button click to add a new quick phrase."""
+        if not self.selected_character_id:
+            return
+        count = get_quick_phrase_count(self.conn, self.selected_character_id)
+        if count >= 8:
+            return
+        self._open_phrase_dialog(self.selected_character_id)
+
+    def _delete_phrase(self, phrase_id):
+        """Delete a quick phrase after confirmation."""
+        ok = messagebox.askyesno(
+            "Delete Phrase", "Delete this quick phrase?",
+        )
+        if ok:
+            delete_quick_phrase(self.conn, phrase_id)
+            self._refresh_quick_phrases()
 
     # ── Translation ───────────────────────────────────────────────────────
 

@@ -805,3 +805,69 @@ def test_quick_phrase_cascade_on_character_delete(conn):
     # Verify by checking the quick_phrases table directly
     count = conn.execute("SELECT COUNT(*) FROM quick_phrases").fetchone()[0]
     assert count == 0
+
+
+# ── Quick Phrase UI Tests ──────────────────────────────────────────────────────
+
+import pytest
+
+@pytest.fixture(scope="module")
+def tk_root():
+    """Single Tk root shared by all UI tests — avoids Tcl multi-root issues."""
+    import tkinter as tk
+    root = tk.Tk()
+    root.withdraw()
+    yield root
+    root.destroy()
+
+
+def test_refresh_quick_phrases_no_character(conn, tk_root):
+    # MainWindow with no characters should leave quick_inner empty
+    from tkinter import ttk
+    from rp_translator import MainWindow
+
+    app = object.__new__(MainWindow)
+    app.conn = conn
+    app.selected_character_id = None
+    app.quick_inner = ttk.Frame(tk_root)
+    MainWindow._refresh_quick_phrases(app)
+    children = app.quick_inner.winfo_children()
+    assert len(children) == 0
+
+
+def test_refresh_quick_phrases_with_phrases(conn, tk_root):
+    from tkinter import ttk
+    from rp_translator import MainWindow
+
+    cid = add_character(conn, "Test", "Human", "Warrior", "", "")
+    add_quick_phrase(conn, cid, "hi", "Hello there")
+    add_quick_phrase(conn, cid, "bye", "Farewell")
+
+    app = object.__new__(MainWindow)
+    app.conn = conn
+    app.selected_character_id = cid
+    app.quick_inner = ttk.Frame(tk_root)
+    MainWindow._refresh_quick_phrases(app)
+    children = app.quick_inner.winfo_children()
+    # 2 phrase buttons + 1 add button = 3
+    assert len(children) == 3
+
+
+def test_add_button_disabled_at_cap(conn, tk_root):
+    from tkinter import ttk
+    from rp_translator import MainWindow
+
+    cid = add_character(conn, "Test", "Human", "Warrior", "", "")
+    for i in range(8):
+        add_quick_phrase(conn, cid, f"p{i}", f"phrase {i}")
+
+    app = object.__new__(MainWindow)
+    app.conn = conn
+    app.selected_character_id = cid
+    app.quick_inner = ttk.Frame(tk_root)
+    MainWindow._refresh_quick_phrases(app)
+    children = app.quick_inner.winfo_children()
+    # 8 phrase buttons + 1 disabled add button = 9
+    assert len(children) == 9
+    add_btn = children[-1]
+    assert str(add_btn["state"]) == "disabled"
