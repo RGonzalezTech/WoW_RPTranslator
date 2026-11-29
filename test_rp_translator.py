@@ -710,8 +710,9 @@ def test_inject_emote_instruction_active():
     assert "EMOTE MODE" in result
     assert "You are a translator." in result  # original preserved
     assert "third-person" in result
-    assert "performing the action" in result
-    assert "target, not the actor" in result
+    assert "the character is performing" in result
+    assert "never the actor" in result
+    assert "whirls around" in result  # few-shot example present
 
 def test_inject_emote_instruction_inactive():
     from rp_translator import inject_emote_instruction

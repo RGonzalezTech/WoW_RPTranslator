@@ -399,16 +399,19 @@ same. Keep it short, like real WoW chat. Game codes
 (%t, %f, %n) pass through unchanged."""
 
 EMOTE_MODE_INSTRUCTION = (
-    "EMOTE MODE: The user's message describes an ACTION, not speech. "
-    "Your job is to rewrite it as a third-person /em narrative -- "
-    "one line of physical description. "
-    "The message's subject is the character named in the system prompt above. "
-    "That character IS the one performing the action. "
-    "Never make the emote about %t -- %t is the target, not the actor. "
-    "Write in the character's voice and tone (as shown in the examples above), "
-    "but as action narration, not dialogue. "
+    "EMOTE MODE: The text below describes an ACTION the character is performing, "
+    "not speech. Rewrite it as a single line of third-person /em narrative -- "
+    "physical description, not dialogue. The character is the actor; %t is the "
+    "target, never the actor. Write in the character's voice and tone. "
     "No quotes, no 'says,' no '(He does X)' parentheticals. "
-    "Game codes (%t, %f, %n) pass through unchanged."
+    "Game codes (%t, %f, %n) pass through unchanged.\n"
+    "\n"
+    "Examples of how to rewrite actions:\n"
+    '"flips out" -> "/em whirls around, eyes blazing with fury."\n'
+    '"insults %t" -> "/em fixes %t with a withering stare."\n'
+    '"combs fingers through %t\'s hair" -> '
+    '"/em gently runs their fingers through %t\'s hair."\n'
+    '"sits down" -> "/em settles into a seat with a quiet sigh."'
 )
 
 import re
@@ -1235,9 +1238,10 @@ class MainWindow(tk.Tk):
 
         self.translate_btn.config(text="Translating...", state="disabled")
 
+        prefix = "Describe this action:" if is_emote else "Translate:"
         def run():
             result = call_llm(system_prompt,
-                              f"Translate: {user_message}")
+                              f"{prefix} {user_message}")
             self.after(0, lambda: self._on_translate_done(result, user_message, is_emote))
 
         threading.Thread(target=run, daemon=True).start()
