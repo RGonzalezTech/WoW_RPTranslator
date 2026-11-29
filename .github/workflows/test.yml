@@ -26,7 +26,10 @@ jobs:
 
       - name: Install system deps (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y python3-tk
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-tk xvfb
+          Xvfb :99 -screen 0 1024x768x16 &
+          echo "DISPLAY=:99" >> $GITHUB_ENV
 
       - name: Install Python dependencies
         run: |
