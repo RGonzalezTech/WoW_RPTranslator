@@ -17,5 +17,5 @@ Rules:
 ## Project Conventions
 
 - Package-based tkinter app (`rp_translator/` with `data/`, `llm/`, `ui/` sub-packages). Modules split by concern; largest file ~678 lines.
-- Tests in `test_rp_translator.py`, run with `pytest`.
+- Tests in `tests/` directory (organized by package: `data/`, `llm/`, `ui/`), run with `pytest`.
 - PyInstaller builds via `.github/workflows/build-exe.yml`. When adding data directories, update the `--add-data` flags.
