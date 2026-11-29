@@ -398,6 +398,38 @@ wording and style; the meaning, facts, and intent stay exactly the
 same. Keep it short, like real WoW chat. Game codes
 (%t, %f, %n) pass through unchanged."""
 
+EMOTE_MODE_INSTRUCTION = (
+    "EMOTE MODE: The text below describes an ACTION the character is performing, "
+    "not speech. Rewrite it as a single line of third-person /em narrative -- "
+    "physical description, not dialogue. The character is the actor; %t is the "
+    "target, never the actor. Write in the character's voice and tone. "
+    "No quotes, no 'says,' no '(He does X)' parentheticals. "
+    "Game codes (%t, %f, %n) pass through unchanged.\n"
+    "\n"
+    "Examples of how to rewrite actions:\n"
+    '"flips out" -> "whirls around, eyes blazing with fury."\n'
+    '"insults %t" -> "fixes %t with a withering stare."\n'
+    '"combs fingers through %t\'s hair" -> '
+    '"gently runs their fingers through %t\'s hair."\n'
+    '"sits down" -> "settles into a seat with a quiet sigh."'
+)
+
+import re
+_EMOTE_RE = re.compile(r"^/(?:em|e|me)\s+", re.IGNORECASE)
+
+def detect_emote_prefix(message):
+    """Return (is_emote, stripped_message)."""
+    m = _EMOTE_RE.match(message)
+    if m:
+        return True, message[m.end():]
+    return False, message
+
+def inject_emote_instruction(prompt, emote_mode):
+    """Append emote instruction to prompt when emote_mode is True."""
+    if not emote_mode:
+        return prompt
+    return prompt + "\n\n" + EMOTE_MODE_INSTRUCTION
+
 
 def build_system_prompt(character, voice_examples=None):
     """Build the system prompt from character dict and optional voice examples list."""
@@ -1193,23 +1225,28 @@ class MainWindow(tk.Tk):
         if not user_message:
             return
 
+        # Detect /em prefix before building the system prompt
+        is_emote, user_message = detect_emote_prefix(user_message)
+
         char = get_character(self.conn, self.selected_character_id)
         if not char:
             return
 
         voice_examples = get_voice_examples(self.conn, self.selected_character_id)
         system_prompt = build_system_prompt(char, voice_examples)
+        system_prompt = inject_emote_instruction(system_prompt, is_emote)
 
         self.translate_btn.config(text="Translating...", state="disabled")
 
+        prefix = "Describe this action:" if is_emote else "Translate:"
         def run():
             result = call_llm(system_prompt,
-                              f"Translate: {user_message}")
-            self.after(0, lambda: self._on_translate_done(result, user_message))
+                              f"{prefix} {user_message}")
+            self.after(0, lambda: self._on_translate_done(result, user_message, is_emote))
 
         threading.Thread(target=run, daemon=True).start()
 
-    def _on_translate_done(self, result, user_message):
+    def _on_translate_done(self, result, user_message, emote_mode=False):
         self.translate_btn.config(text="Translate (Ctrl+Enter)")
         self._update_translate_state()
 
@@ -1222,6 +1259,9 @@ class MainWindow(tk.Tk):
             self.result_text.tag_add("error", "1.0", "end")
             self.result_text.tag_config("error", foreground=PALETTE["error"])
         else:
+            # Prepend /em for emote mode (only on successful translation)
+            if emote_mode:
+                result = "/em " + result
             self.result_text.insert("1.0", result)
             self.result_text.tag_remove("error", "1.0", "end")
             # Auto-copy to clipboard
